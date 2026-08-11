@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <style>
+        :root {
+            --peach: #ffebdc;
+            --blue-line: #0070c0;
+            --orange-line: #ed7d31;
+            --black-line: #000000;
+        }
+        body { 
+            font-family: "Meiryo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            font-size: 16px; 
+            color: #333; 
+            background-color: #f9f9f9; 
+            padding: 10px; 
+            margin: 0;
+            touch-action: manipulation;
+        }
+        
+        .main-layout { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 20px; 
+            align-items: center; 
+            padding-bottom: 280px; /* 電卓表示時に下のコンテンツが隠れないよう十分な余白を確保 */
+        }
+        @media (min-width: 768px) {
+            .main-layout { flex-direction: row; align-items: flex-start; justify-content: center; padding: 20px; padding-bottom: 280px; }
+        }
+
+        table { border-collapse: collapse; margin-bottom: 10px; background: white; width: 100%; max-width: 440px; }
+        th, td { border: 1px solid black; padding: 8px 4px; text-align: center; height: 40px; }
+        
+        .input-peach { 
+            background-color: var(--peach); 
+            border: none; 
+            width: 90%; 
+            height: 100%; 
+            text-align: center; 
+            font-size: 18px; 
+            outline: none; 
+            -webkit-appearance: none;
+            box-sizing: border-box;
+            border-radius: 0;
+        }
+        
+        .input-peach.active-cell {
+            outline: 2px solid var(--blue-line);
+            background-color: #ffffff;
+        }
+
+        .bracket-container { 
+            position: relative; 
+            height: 110px; 
+            border: none !important; 
+        }
+        .bracket {
+            position: absolute;
+            left: 0;
+            border-left: 2px solid;
+            border-right: 2px solid;
+            border-bottom: 2px solid;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            font-weight: bold;
+            padding-bottom: 4px;
+        }
+
+        .line-blue { color: var(--blue-line); border-color: var(--blue-line); width: 49%; top: 8px; height: 20px; }
+        .line-orange { color: var(--orange-line); border-color: var(--orange-line); width: 74%; top: 45px; height: 20px; }
+        .line-black { color: var(--black-line); border-color: var(--black-line); width: 99%; top: 80px; height: 20px; }
+
+        .check-item { text-align: left; border: none; padding: 10px 0; font-size: 16px; display: flex; align-items: center; }
+        .check-item input { width: 20px; height: 20px; margin-right: 10px; }
+        
+        .note-area { line-height: 1.6; border: 1px solid #ccc; padding: 15px; background: #fff; margin-top: 20px; width: 95%; max-width: 400px; box-sizing: border-box; }
+        
+        .result-cell { font-size: 20px; font-weight: bold; }
+        .total-label { background: #eee; font-weight: bold; }
+
+        /* ========= 電卓 & 数式バー（スマホ最適化） ========= */
+        .calc-container {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 440px;
+            background-color: #2b2b2b;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 2px;
+            padding: 4px;
+            padding-bottom: max(10px, env(safe-area-inset-bottom));
+            box-sizing: border-box;
+            z-index: 9999;
+            box-shadow: 0 -4px 15px rgba(0,0,0,0.3);
+        }
+
+        .formula-bar-container {
+            grid-column: 1 / span 7;
+            background-color: #ffffff;
+            color: #000;
+            display: flex;
+            align-items: center;
+            padding: 4px 8px;
+            border: 1px solid #0070c0;
+            border-radius: 3px;
+            margin-bottom: 2px;
+            box-sizing: border-box;
+            height: 40px;
+        }
+        .fx-label {
+            font-weight: bold;
+            color: #0070c0;
+            margin-right: 8px;
+            font-size: 1.1rem;
+            font-style: italic;
+            user-select: none;
+            flex-shrink: 0;
+        }
+        .formula-display {
+            flex: 1;
+            font-size: 1.2rem;
+            font-family: monospace, sans-serif;
+            overflow-x: auto;
+            white-space: nowrap;
+            text-align: left;
+            outline: none;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .formula-display::-webkit-scrollbar {
+            display: none;
+        }
+
+        .custom-cursor {
+            display: inline-block;
+            width: 2px;
+            height: 1.2em;
+            background-color: #0070c0;
+            vertical-align: middle;
+            margin: 0 1px;
+            animation: blink 1s infinite;
+            flex-shrink: 0;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        .formula-char {
+            cursor: pointer;
+            user-select: none;
+            padding: 0 1px;
+        }
+
+        .calc-btn {
+            background-color: #505050;
+            color: #ffffff;
+            border: none;
+            font-size: 1.2rem;
+            font-family: inherit;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            padding: 14px 0;
+            user-select: none;
+            border-radius: 3px;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .calc-btn:active { background-color: #707070; }
+        .btn-green { background-color: #107c41; }
+        .btn-green:active { background-color: #189d54; }
+        
+        .btn-eq { grid-column: 7; grid-row: 2 / span 2; height: 100%; }
+        .btn-zero { grid-column: 4 / span 2; }
+    </style>
+</head>
+<body>
+
+<div class="main-layout">
+    <div style="width: 100%; max-width: 440px;">
+        <table>
+            <tr>
+                <th style="width: 25%;">QR</th>
+                <th style="width: 25%;">クレ</th>
+                <th style="width: 25%;">PayPay</th>
+                <th style="width: 25%;">edy</th>
+            </tr>
+            <tr>
+                <td><input type="number" id="val_qr" class="input-peach" min="0" oninput="validate(this)"></td>
+                <td><input type="text" id="val_credit" class="input-peach" autocomplete="off" readonly inputmode="none"></td>
+                <td><input type="number" id="val_paypay" class="input-peach" min="0" oninput="validate(this)"></td>
+                <td><input type="number" id="val_edy" class="input-peach" min="0" oninput="validate(this)"></td>
+            </tr>
+            <tr>
+                <td colspan="4" class="bracket-container">
+                    <div id="sum_blue" class="bracket line-blue">0</div>
+                    <div id="sum_orange" class="bracket line-orange">0</div>
+                    <div id="sum_black" class="bracket line-black">0</div>
+                </td>
+            </tr>
+        </table>
+
+        <table>
+            <tr>
+                <th style="width: 33%;">売上</th>
+                <th style="width: 34%;">Z会計</th>
+                <th style="width: 33%;">誤差</th>
+            </tr>
+            <tr>
+                <td id="total_sales" class="result-cell" style="color: red;">0</td>
+                <td><input type="number" id="z_amount" class="input-peach" min="0" oninput="validate(this)"></td>
+                <td id="diff_amount" class="result-cell">±0</td>
+            </tr>
+        </table>
+
+        <table style="margin-top: 10px; width: 60%;">
+            <tr>
+                <th style="border-color: #0070c0; color: #0070c0;">金券金額</th>
+                <td style="border-color: #0070c0;"><input type="number" id="val_gift" class="input-peach" min="0" oninput="validate(this)"></td>
+            </tr>
+        </table>
+
+        <div class="note-area">
+            <strong>A→紫のファイル</strong><br>
+            点検→(取引・時間・商品)印刷<br>
+            edy(←<span style="color:red">再印字</span>)をはる。<br><br>
+            <strong>B→青いファイル</strong><br>
+            点検→<strong>取引</strong>を印刷してはる。<br><br>
+            <strong>C→黄ファイルor黒袋</strong><br>
+            支払伝票＋edy(←最初に印刷したもの)
+        </div>
+    </div>
+
+    <div style="width: 100%; max-width: 440px;">
+        <table>
+            <tr class="total-label"><th colspan="4">現金計算</th></tr>
+            <script>
+                const units = [10000, 5000, 1000, 500, 100, 50, 10, 5, 1];
+                units.forEach(u => {
+                    document.write(`
+                        <tr>
+                            <td style="width:25%;">${u.toLocaleString()}</td>
+                            <td style="width:10%;">×</td>
+                            <td style="width:30%;"><input type="number" class="input-peach cash-count" data-unit="${u}" min="0" oninput="validate(this)"></td>
+                            <td id="sub_${u}" style="width:35%; text-align:right; padding-right:10px;">0</td>
+                        </tr>
+                    `);
+                });
+            </script>
+            <tr class="total-label">
+                <th colspan="3">合計</th>
+                <td id="cash_total" style="text-align:right; padding-right:10px;">0</td>
+            </tr>
+        </table>
+
+        <div style="margin-top: 15px; border: 1px solid #000; padding: 10px; background:#fff;">
+            <div class="check-item"><input type="checkbox"> みどりのカードと白のカード</div>
+            <div class="check-item"><input type="checkbox"> 今日の売上(袋にいれる)</div>
+            <div class="check-item"><input type="checkbox"> BとCのファイル</div>
+            <div class="check-item"><input type="checkbox"> 明日のおつり</div>
+            <div class="check-item"><input type="checkbox"> メモ帳(通帳)</div>
+        </div>
+    </div>
+</div>
+
+<!-- 電卓 & 数式バーUI -->
+<div id="calculator" class="calc-container">
+    <div class="formula-bar-container">
+        <span class="fx-label">ƒx</span>
+        <div id="formula_display" class="formula-display"></div>
+    </div>
+
+    <button class="calc-btn btn-green" type="button" data-val="⇄">⇄</button>
+    <button class="calc-btn" type="button" data-val=":">:</button>
+    <button class="calc-btn" type="button" data-val="/">/</button>
+    <button class="calc-btn" type="button" data-val="7">7</button>
+    <button class="calc-btn" type="button" data-val="8">8</button>
+    <button class="calc-btn" type="button" data-val="9">9</button>
+    <button class="calc-btn btn-eq" type="button" data-val="=">=</button>
+
+    <button class="calc-btn" type="button" data-val="(">(</button>
+    <button class="calc-btn" type="button" data-val=")">)</button>
+    <button class="calc-btn" type="button" data-val="*">*</button>
+    <button class="calc-btn" type="button" data-val="4">4</button>
+    <button class="calc-btn" type="button" data-val="5">5</button>
+    <button class="calc-btn" type="button" data-val="6">6</button>
+
+    <button class="calc-btn" type="button" data-val="¥">¥</button>
+    <button class="calc-btn" type="button" data-val="%">%</button>
+    <button class="calc-btn" type="button" data-val="-">-</button>
+    <button class="calc-btn" type="button" data-val="1">1</button>
+    <button class="calc-btn" type="button" data-val="2">2</button>
+    <button class="calc-btn" type="button" data-val="3">3</button>
+    <button class="calc-btn" type="button" data-val="BS">⌫</button>
+
+    <button class="calc-btn" type="button" data-val="LEFT">←</button>
+    <button class="calc-btn" type="button" data-val="RIGHT">→</button>
+    <button class="calc-btn" type="button" data-val="+">+</button>
+    <button class="calc-btn btn-zero" type="button" data-val="0">0</button>
+    <button class="calc-btn" type="button" data-val=".">.</button>
+    <button class="calc-btn btn-green" type="button" data-val="ENTER">↵</button>
+</div>
+
+<script>
+let creditFormula = "";
+let cursorPos = 0;
+let creditResult = 0;
+
+document.addEventListener("DOMContentLoaded", () => {
+    const creditInput = document.getElementById('val_credit');
+    const calcContainer = document.getElementById('calculator');
+    const formulaDisplay = document.getElementById('formula_display');
+
+    function openCalculator() {
+        calcContainer.style.display = 'grid';
+        creditInput.classList.add('active-cell');
+        creditInput.value = creditFormula;
+        cursorPos = creditFormula.length;
+        renderFormula();
+
+        // クレジットのセルが電卓の後ろに隠れないよう画面内に自動スクロール
+        setTimeout(() => {
+            creditInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 50);
+    }
+
+    function closeCalculator() {
+        calcContainer.style.display = 'none';
+        creditInput.classList.remove('active-cell');
+        finishCreditCalc();
+    }
+
+    // クレジット欄タップで電卓を表示
+    creditInput.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCalculator();
+    });
+
+    // 画面外タップで電卓を閉じる
+    document.addEventListener('click', (e) => {
+        if (!calcContainer.contains(e.target) && e.target !== creditInput) {
+            closeCalculator();
+        }
+    });
+
+    // 電卓自体のクリックイベント伝播を防止
+    calcContainer.addEventListener('click', (e) => {
+        e.stopPropagation();
+    });
+
+    function renderFormula() {
+        formulaDisplay.innerHTML = '';
+
+        formulaDisplay.onclick = (e) => {
+            if (e.target === formulaDisplay) {
+                cursorPos = creditFormula.length;
+                renderFormula();
+            }
+        };
+
+        for (let i = 0; i <= creditFormula.length; i++) {
+            if (i === cursorPos) {
+                const cursorSpan = document.createElement('span');
+                cursorSpan.className = 'custom-cursor';
+                cursorSpan.id = 'active_cursor';
+                formulaDisplay.appendChild(cursorSpan);
+            }
+
+            if (i < creditFormula.length) {
+                const charSpan = document.createElement('span');
+                charSpan.className = 'formula-char';
+                charSpan.innerText = creditFormula[i];
+
+                charSpan.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const rect = charSpan.getBoundingClientRect();
+                    const clickX = e.clientX - rect.left;
+                    cursorPos = (clickX > rect.width / 2) ? i + 1 : i;
+                    renderFormula();
+                });
+
+                formulaDisplay.appendChild(charSpan);
+            }
+        }
+
+        const activeCursor = document.getElementById('active_cursor');
+        if (activeCursor) {
+            activeCursor.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+        }
+    }
+
+    function handleInput(val) {
+        if (val === '=' || val === 'ENTER') {
+            closeCalculator();
+        } else if (val === 'LEFT') {
+            if (cursorPos > 0) {
+                cursorPos--;
+                renderFormula();
+            }
+        } else if (val === 'RIGHT') {
+            if (cursorPos < creditFormula.length) {
+                cursorPos++;
+                renderFormula();
+            }
+        } else if (val === 'BS') {
+            if (cursorPos > 0) {
+                creditFormula = creditFormula.slice(0, cursorPos - 1) + creditFormula.slice(cursorPos);
+                cursorPos--;
+                evaluateSilent();
+            }
+        } else {
+            creditFormula = creditFormula.slice(0, cursorPos) + val + creditFormula.slice(cursorPos);
+            cursorPos++;
+            evaluateSilent();
+        }
+    }
+
+    // スマホでの誤フォーカス・連続タップ問題対策
+    document.querySelectorAll('.calc-btn').forEach(btn => {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const val = this.dataset.val;
+            handleInput(val);
+        });
+    });
+
+    function evaluateSilent() {
+        creditInput.value = creditFormula;
+        renderFormula();
+
+        try {
+            let sanitized = creditFormula.replace(/[^-()\d/*+.]/g, '');
+            if (sanitized === '') {
+                creditResult = 0;
+            } else {
+                let res = new Function('return ' + sanitized)();
+                creditResult = (!isNaN(res) && res !== undefined) ? res : 0;
+            }
+        } catch(e) {
+            creditResult = 0;
+        }
+
+        if (creditResult < 0) creditResult = 0;
+        calc();
+    }
+});
+
+function finishCreditCalc() {
+    document.getElementById('val_credit').value = creditResult.toLocaleString();
+}
+
+function validate(input) {
+    if (input.value < 0) input.value = 0;
+    calc();
+}
+
+function calc() {
+    const qr = Number(document.getElementById('val_qr').value) || 0;
+    const credit = creditResult || 0;
+    const paypay = Number(document.getElementById('val_paypay').value) || 0;
+    const edy = Number(document.getElementById('val_edy').value) || 0;
+    const gift = Number(document.getElementById('val_gift').value) || 0;
+
+    const blue = qr + credit;
+    const orange = blue + paypay;
+    const black = orange + edy;
+
+    document.getElementById('sum_blue').innerText = blue.toLocaleString();
+    document.getElementById('sum_orange').innerText = orange.toLocaleString();
+    document.getElementById('sum_black').innerText = black.toLocaleString();
+
+    let cashTotal = 0;
+    document.querySelectorAll('.cash-count').forEach(input => {
+        const unit = Number(input.dataset.unit);
+        const count = Number(input.value) || 0;
+        const sub = unit * count;
+        document.getElementById(`sub_${unit}`).innerText = sub.toLocaleString();
+        cashTotal += sub;
+    });
+    document.getElementById('cash_total').innerText = cashTotal.toLocaleString();
+
+    const totalSales = black + cashTotal + gift;
+    document.getElementById('total_sales').innerText = totalSales.toLocaleString();
+
+    const zAmount = Number(document.getElementById('z_amount').value) || 0;
+    const diff = totalSales - zAmount;
+    const diffElement = document.getElementById('diff_amount');
+
+    if (zAmount === 0 && totalSales === 0) {
+        diffElement.innerText = "±0";
+        diffElement.style.color = "black";
+    } else {
+        diffElement.innerText = (diff >= 0 ? "+" : "") + diff.toLocaleString();
+        diffElement.style.color = diff < 0 ? "red" : "black";
+    }
+}
+</script>
+
+</body>
+</html>
